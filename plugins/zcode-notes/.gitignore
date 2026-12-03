@@ -1,0 +1,7 @@
+# Зависимости разработки (ставятся командой cd server && npm install)
+server/node_modules/
+
+# Скриншоты панели после тестов
+server/test/shots/
+
+.DS_Store

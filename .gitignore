@@ -1,0 +1,10 @@
+# Зависимости разработки (ставятся командой cd plugins/zcode-notes/server && npm install)
+plugins/*/server/node_modules/
+
+# Сборки и архивы
+*.tgz
+*.sha256
+
+# Локальное состояние ZCode и ОС
+.zcode/
+.DS_Store

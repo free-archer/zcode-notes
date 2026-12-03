@@ -1,0 +1,58 @@
+{
+  "name": "zcode-notes",
+  "version": "0.1.0",
+  "description": "Заметки для ZCode: черновики промтов и заметки на время, пока модель занята, — скопировать или передать в чат одним нажатием",
+  "author": {
+    "name": "Alexey Bespalov"
+  },
+  "mcpServers": {
+    "zcode-notes": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${ZCODE_PLUGIN_ROOT}/server/server.bundle.mjs"
+      ],
+      "isolation": "workspace"
+    }
+  },
+  "ui": {
+    "surfaces": [
+      {
+        "id": "zcode-notes",
+        "title": {
+          "ru": "Заметки",
+          "ru-RU": "Заметки",
+          "en": "Notes",
+          "en-US": "Notes"
+        },
+        "icon": "sticky-note",
+        "server": "zcode-notes",
+        "resourceUri": "ui://zcode-notes/panel.html",
+        "availability": "session"
+      }
+    ]
+  },
+  "extension": {
+    "engines": {
+      "zcode": "^1.4.0"
+    }
+  },
+  "slots": {
+    "nav.primary": [
+      {
+        "id": "zcode-notes",
+        "target": {
+          "surface": "zcode-notes"
+        },
+        "title": {
+          "ru": "Заметки",
+          "ru-RU": "Заметки",
+          "en": "Notes",
+          "en-US": "Notes"
+        },
+        "icon": "sticky-note",
+        "order": 0
+      }
+    ]
+  }
+}

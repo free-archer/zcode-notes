@@ -1,0 +1,20 @@
+{
+  "name": "zcode-notes-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:store": "node --test test/store.test.mjs",
+    "test:server": "node --test test/server.test.mjs",
+    "test:panel": "node --test test/panel.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "puppeteer-core": "^24.0.0"
+  },
+  "version": "0.1.0"
+}

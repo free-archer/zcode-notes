@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>zcode-notes: стенд хоста</title>
+<!--
+  Имитация хоста ZCode для проверки панели вне самого ZCode. Говорит с фреймом
+  панели тем же протоколом MCP Apps: панель сама присылает ui/initialize,
+  дальше инструменты уходят через tools/call (пересылаются настоящему серверу
+  по HTTP на /rpc), сообщение в чат — ui/message, контекст — ui/update-model-context.
+  Фрейм изолирован как в хосте: sandbox="allow-scripts", непрозрачный источник.
+-->
+<style>
+  html, body { margin: 0; height: 100%; }
+  iframe { display: block; width: 420px; height: 720px; border: 0; }
+</style>
+</head>
+<body>
+<iframe id="frame" sandbox="allow-scripts" title="panel"></iframe>
+<script>
+(async () => {
+  const frame = document.getElementById("frame");
+  const theme = new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light";
+  const log = { initialize: null, sent: [], context: [], notifications: [] };
+  window.hostLog = log;
+  // Поведение хоста для ui/message: ok | cancel | nochat.
+  window.hostMode = "ok";
+
+  const send = (message) => frame.contentWindow.postMessage(message, "*");
+  const reply = (id, result) => send({ jsonrpc: "2.0", id, result });
+  const reject = (id, code, message) => send({ jsonrpc: "2.0", id, error: { code, message } });
+
+  window.addEventListener("message", async (event) => {
+    if (event.source !== frame.contentWindow) return;
+    const message = event.data;
+    if (message.id === undefined || !message.method) {
+      if (message.method) log.notifications.push(message.method);
+      if (message.method === "ui/notifications/initialized") window.appReady = true;
+      return;
+    }
+    if (message.method === "ui/initialize") {
+      log.initialize = message.params;
+      reply(message.id, {
+        protocolVersion: message.params.protocolVersion,
+        hostInfo: { name: "harness", version: "0.0.0" },
+        hostCapabilities: {
+          serverTools: { listChanged: false },
+          serverResources: {},
+          logging: {},
+          updateModelContext: { text: {} },
+          message: { text: {} },
+        },
+        hostContext: { theme, displayMode: "fullscreen", platform: "web", locale: "ru-RU" },
+      });
+      return;
+    }
+    if (message.method === "tools/call") {
+      try {
+        const response = await fetch("/rpc", { method: "POST", body: JSON.stringify(message.params) });
+        const answer = await response.json();
+        if (answer.error) reject(message.id, answer.error.code, answer.error.message);
+        else reply(message.id, answer.result);
+      } catch (error) {
+        reject(message.id, -32000, String(error));
+      }
+      return;
+    }
+    if (message.method === "ui/message") {
+      log.sent.push(message.params);
+      if (window.hostMode === "cancel") reject(message.id, -32000, "User cancelled the follow-up message");
+      else if (window.hostMode === "nochat") reject(message.id, -32601, "Follow-up messages are not available here");
+      else reply(message.id, {});
+      return;
+    }
+    if (message.method === "ui/update-model-context") {
+      log.context.push(message.params);
+      reply(message.id, {});
+      return;
+    }
+    reject(message.id, -32601, `Not supported: ${message.method}`);
+  });
+
+  frame.srcdoc = await (await fetch("/panel.html")).text();
+})();
+</script>
+</body>
+</html>
