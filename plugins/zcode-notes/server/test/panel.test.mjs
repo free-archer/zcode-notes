@@ -50,6 +50,10 @@ test("панель: полный сценарий пользователя", { s
     assert.equal(handshake.protocolVersion, "2026-01-26");
     assert.equal(await panel.theme(), "light", "тема хоста применена к <html>");
     assert.equal(await panel.bg(), "rgb(255, 255, 255)");
+    const start = await panel.state();
+    assert.equal(start.headingIcon, "note", "значок в заголовке");
+    assert.equal(start.saveIcon, "plus", "значок у кнопки «Записать»");
+    assert.equal(start.iconsDrawn, true, "значки нарисованы");
 
     // --- запись кнопкой ---
     await panel.stubClipboard();
@@ -64,6 +68,10 @@ test("панель: полный сценарий пользователя", { s
     assert.equal(state.status, "Записано.");
     assert.match(state.cards[0].meta, /^сегодня, \d\d:\d\d$/u);
     assert.deepEqual(state.cards[0].buttons, ["Скопировать", "Передать в чат", "Удалить"]);
+    assert.deepEqual(state.cards[0].icons, ["copy", "chat", "trash"]);
+    assert.deepEqual(state.cards[0].shownLabels, ["Скопировать", "Передать в чат", "Удалить"], "в широкой панели подписи видны");
+    assert.equal(state.cards[0].oneRow, true, "действия в один ряд");
+    assert.equal(state.iconsDrawn, true);
     const firstId = state.cards[0].id;
 
     // --- запись по Ctrl+Enter, многострочный текст ---
@@ -82,9 +90,10 @@ test("панель: полный сценарий пользователя", { s
     state = await panel.state();
     assert.equal(state.cards[0].clamped, true, "длинный текст свёрнут");
     assert.deepEqual(state.cards[0].buttons, ["Показать полностью", "Скопировать", "Передать в чат", "Удалить"]);
+    assert.deepEqual(state.cards[0].icons, ["chevronDown", "copy", "chat", "trash"]);
     await panel.clickCardButton(0, "Показать полностью");
     state = await panel.until((s) => !s.cards[0].clamped, "развёрнута");
-    assert.equal(state.cards[0].buttons[0], "Свернуть");
+    assert.deepEqual([state.cards[0].buttons[0], state.cards[0].icons[0]], ["Свернуть", "chevronUp"]);
     await panel.clickCardButton(0, "Свернуть");
     await panel.until((s) => s.cards[0].clamped, "снова свёрнута");
     assert.deepEqual((await listNotes(server.client)).map((note) => note.id), [state.cards[0].id, state.cards[1].id, firstId]);
@@ -126,45 +135,59 @@ test("панель: полный сценарий пользователя", { s
     await panel.clearSelection();
     await panel.stubClipboard();
 
-    // --- передача в чат ---
+    // --- добавление в чат без отправки ---
     await panel.clickCardButton(2, "Передать в чат");
-    state = await panel.until((s) => s.status === "Передано в чат.", "успешная передача");
-    const sent = (await log()).sent;
-    assert.equal(sent.length, 1);
-    assert.equal(sent[0].role, "user");
-    assert.deepEqual(sent[0].content, [{ type: "text", text: "Первый промт: сделай обзор модуля" }]);
-    assert.match(state.cards[2].meta, /передано в чат · сегодня, \d\d:\d\d/u);
+    state = await panel.until((s) => s.status.startsWith("Добавлено в чат"), "текст добавлен в чат");
+    let hostLog = await log();
+    assert.deepEqual(hostLog.sent, [], "панель ничего не отправляет в чат сама");
+    assert.equal(hostLog.context.length, 1, "одно вложение в поле ввода");
+    assert.deepEqual(hostLog.context[0], {
+      content: [{ type: "text", text: 'Сообщение пользователя — приложено из панели «Заметки»:\n\nПервый промт: сделай обзор модуля' }],
+    });
+    assert.match(state.cards[2].meta, /добавлено в чат · сегодня, \d\d:\d\d/u);
     const stored = await listNotes(server.client);
     assert.equal(stored.find((note) => note.id === firstId).sentAt !== null, true, "отметка сохранена на сервере");
-    assert.deepEqual(state.cards[2].buttons, ["Скопировать", "Передать в чат", "Удалить"], "кнопка снова активна после отправки");
-    assert.ok(state.cards.every((card) => card.disabled.every((flag) => flag === false)), "после отправки все кнопки доступны");
+    assert.deepEqual(state.cards[2].buttons, ["Скопировать", "Передать в чат", "Удалить"], "кнопка снова активна после добавления");
+    assert.ok(state.cards.every((card) => card.disabled.every((flag) => flag === false)), "после добавления все кнопки доступны");
     // Увести курсор с кнопки, чтобы скриншот не поймал состояние наведения.
     await page.mouse.move(2, 720);
     await shot(page, "panel-1-light.png");
 
-    // Хост показал подтверждение, пользователь отменил.
-    mode("cancel");
-    await panel.clickCardButton(1, "Передать в чат");
-    await panel.until((s) => s.status.includes("Отправка отменена"), "отмена отправки");
-    assert.equal((await listNotes(server.client)).find((note) => note.id === state.cards[1].id).sentAt, null);
-    assert.equal((await log()).sent.length, 2);
+    // Другая заметка — новое вложение (в хосте оно заменяет предыдущее от панели).
+    await panel.clickCardButton(0, "Передать в чат");
+    await panel.until((s) => s.cards[0].meta.includes("добавлено в чат"), "вторая заметка добавлена в чат");
+    hostLog = await log();
+    assert.equal(hostLog.context.length, 2);
+    assert.ok(hostLog.context[1].content[0].text.endsWith(long), "текст заметки уходит целиком");
+    assert.deepEqual(hostLog.sent, []);
 
-    // Чата нет: заметка хотя бы уходит в буфер.
+    // Чата нет: заметка хотя бы уходит в буфер, отметка не ставится.
     mode("nochat");
     await panel.clickCardButton(1, "Передать в чат");
-    await panel.until((s) => s.status.includes("нет открытого чата"), "сообщение об отсутствии чата");
-    state = await panel.state();
+    state = await panel.until((s) => s.status.includes("Чат не открыт"), "сообщение об отсутствии чата");
     assert.ok(state.status.includes("Текст скопирован"), state.status);
     assert.equal(state.statusKind, "", "это не ошибка — текст уже в буфере");
     assert.deepEqual(await panel.copied(), ["Вторая заметка\nиз двух строк\n\nи с пустой строкой"]);
     assert.equal((await listNotes(server.client)).find((note) => note.id === state.cards[1].id).sentAt, null);
+
+    // Хост отказал по другой причине, буфер недоступен — ошибка остаётся на экране.
+    mode("broken");
+    await panel.stubClipboard({ clipboard: "reject", exec: false });
+    await panel.clickCardButton(1, "Передать в чат");
+    state = await panel.until((s) => s.status.includes("Не удалось добавить в чат"), "непредвиденный отказ хоста");
+    assert.ok(state.status.includes("Plugin UI bridge is down"), state.status);
+    assert.equal(state.statusKind, "error");
+    await panel.until((s) => s.cards.every((card) => card.disabled.every((flag) => flag === false)), "кнопка снова активна после отказа");
     mode("ok");
+    await panel.stubClipboard();
 
     // --- удаление в два шага ---
     const secondId = state.cards[1].id;
     await panel.clickCardButton(1, "Удалить");
     state = await panel.until((s) => s.cards[1].confirming, "подтверждение удаления");
     assert.deepEqual(state.cards[1].buttons, ["Да, удалить", "Отмена"]);
+    assert.deepEqual(state.cards[1].icons, ["trash", "close"]);
+    assert.equal(state.cards[1].oneRow, true, "подтверждение в один ряд");
     await panel.clickCardButton(1, "Отмена");
     state = await panel.until((s) => !s.cards[1].confirming, "отмена подтверждения");
     assert.equal((await listNotes(server.client)).length, 3, "отмена ничего не удаляет");
@@ -185,7 +208,7 @@ test("панель: полный сценарий пользователя", { s
     await reload();
     await panel.until((s) => s.count === "2 заметки", "заметки после перезагрузки страницы");
     state = await panel.state();
-    assert.match(state.cards[1].meta, /передано в чат/u, "отметка о передаче пережила перезагрузку");
+    assert.match(state.cards[1].meta, /добавлено в чат/u, "отметка пережила перезагрузку");
     assert.equal(state.cards[1].id, firstId);
 
     await server.stop();
@@ -199,6 +222,7 @@ test("панель: полный сценарий пользователя", { s
     await reload();
     state = await panel.until((s) => s.title === "Не удалось загрузить заметки", "ошибка загрузки");
     assert.deepEqual(state.emptyButtons, ["Повторить"]);
+    assert.deepEqual(state.emptyIcons, ["retry"]);
     await panel.stubClipboard();
     harness.attach(server.client);
     await panel.clickEmptyButton("Повторить");
@@ -206,6 +230,7 @@ test("панель: полный сценарий пользователя", { s
 
     // --- тёмная тема и скриншоты ---
     await shot(page, "panel-2-light.png");
+    assert.deepEqual((await log()).sent, [], "за весь сценарий панель ни разу не отправила сообщение в чат");
     assert.deepEqual(errors, [], "ошибок в консоли панели нет");
     await page.close();
 
@@ -214,9 +239,42 @@ test("панель: полный сценарий пользователя", { s
     await darkPanel.until((s) => s.count === "2 заметки", "тёмная тема");
     assert.equal(await darkPanel.theme(), "dark");
     assert.equal(await darkPanel.bg(), "rgb(30, 31, 34)", "тёмная тема меняет фон панели");
+    assert.equal((await darkPanel.state()).iconsDrawn, true);
     await shot(dark.page, "panel-3-dark.png");
     assert.deepEqual(dark.errors, []);
     await dark.page.close();
+
+    // --- узкая панель: подписи сворачиваются до значков, действия остаются в ряд ---
+    const NARROW_WIDTHS = [
+      [420, ["Скопировать", "Передать в чат", "Удалить"]],
+      [380, ["Скопировать", "Передать в чат"]],
+      [300, ["Передать в чат"]],
+      [260, ["Передать в чат"]],
+    ];
+    for (const [width, labels] of NARROW_WIDTHS) {
+      const narrow = await openPanel(browser, `${harness.url}?w=${width}`);
+      const narrowPanel = panelHelpers(narrow.page, panelFrame(narrow.page));
+      await narrowPanel.until((s) => s.count === "2 заметки", `панель шириной ${width}`);
+      const seen = await narrowPanel.state();
+      assert.deepEqual(seen.cards.map((card) => card.shownLabels), seen.cards.map(() => labels), `ширина ${width}: видимые подписи`);
+      assert.ok(seen.cards.every((card) => card.oneRow), `ширина ${width}: действия в один ряд`);
+      assert.equal(seen.iconsDrawn, true);
+      await shot(narrow.page, `panel-4-narrow-${width}.png`);
+      assert.deepEqual(narrow.errors, []);
+      await narrow.page.close();
+    }
+
+    // Подтверждение удаления в узкой панели — тоже в ряд, «Отмена» без подписи.
+    const narrow = await openPanel(browser, `${harness.url}?w=300`);
+    const narrowPanel = panelHelpers(narrow.page, panelFrame(narrow.page));
+    await narrowPanel.until((s) => s.count === "2 заметки", `панель шириной 300`);
+    await narrowPanel.clickCardButton(0, "Удалить");
+    const confirming = await narrowPanel.until((s) => s.cards[0].confirming, "подтверждение в узкой панели");
+    assert.equal(confirming.cards[0].oneRow, true, "подтверждение в один ряд");
+    assert.deepEqual(confirming.cards[0].shownLabels, ["Да, удалить"]);
+    await shot(narrow.page, "panel-5-narrow-confirm.png");
+    assert.deepEqual(narrow.errors, []);
+    await narrow.page.close();
   } finally {
     await browser.close();
     harness.detach();

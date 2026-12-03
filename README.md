@@ -3,7 +3,8 @@
 Рынок ZCode с одним плагином — [`plugins/zcode-notes`](plugins/zcode-notes/):
 черновики промтов и заметки на то время, пока модель занята или мысль ещё не
 сформулирована. Кнопка **Заметки** стоит в левой навигации ZCode; у каждой
-заметки — «Скопировать», «Передать в чат», «Удалить».
+заметки — «Скопировать», «Передать в чат» (только прикрепляет текст к полю
+ввода, без отправки) и «Удалить».
 
 Подробное описание, устройство и тесты — в
 [plugins/zcode-notes/README.md](plugins/zcode-notes/README.md).
@@ -37,4 +38,5 @@ plugins/zcode-notes/      плагин: MCP-сервер с хранилищем
 ## Лицензия
 
 MIT — [LICENSE](LICENSE). Панель использует сборку MCP Apps SDK, её лицензия —
-[plugins/zcode-notes/ui/vendor/LICENSE-ext-apps](plugins/zcode-notes/ui/vendor/LICENSE-ext-apps).
+[plugins/zcode-notes/ui/vendor/LICENSE-ext-apps](plugins/zcode-notes/ui/vendor/LICENSE-ext-apps);
+значки Lucide — [plugins/zcode-notes/ui/vendor/LICENSE-lucide](plugins/zcode-notes/ui/vendor/LICENSE-lucide).

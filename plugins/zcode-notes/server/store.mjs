@@ -190,7 +190,7 @@ export function createStore(file = storePath()) {
         const note = find(state, id);
         if (text !== undefined) {
           const value = normalizeText(text);
-          // После правки отметка «передано» устаревает.
+          // После правки отметка «добавлено в чат» устаревает: в чате остался старый текст.
           if (value !== note.text) note.sentAt = null;
           note.text = value;
           note.updatedAt = new Date().toISOString();

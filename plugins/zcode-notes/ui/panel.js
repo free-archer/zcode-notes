@@ -1,4 +1,5 @@
 import { App, PostMessageTransport } from "./vendor/app-with-deps.js";
+import { icon } from "./icons.js";
 
 // Версию подставляет сборка (build.mjs) из .zcode-plugin/plugin.json.
 const VERSION = typeof __PLUGIN_VERSION__ !== "undefined" ? __PLUGIN_VERSION__ : "dev";
@@ -17,12 +18,17 @@ app.onhostcontextchanged = (context) => {
 };
 
 const ui = {
+  heading: document.querySelector("header h1"),
   input: document.getElementById("input"),
   save: document.getElementById("save"),
   list: document.getElementById("list"),
   count: document.getElementById("count"),
   status: document.getElementById("status"),
 };
+
+// Значки статичных элементов шаблона; кнопки карточек получают их в button().
+ui.heading.prepend(icon("note"));
+ui.save.prepend(icon("plus"));
 
 const state = {
   notes: null, // null, пока первый notes_list не прошёл
@@ -134,10 +140,13 @@ function span(text, className = "") {
   return element;
 }
 
-function button(label, className, onClick, { title = "" } = {}) {
+function button(label, className, onClick, { title = "", iconName = "" } = {}) {
   const element = document.createElement("button");
   element.type = "button";
-  element.textContent = label;
+  // Подпись может сворачиваться до значка в узкой панели — имя кнопки остаётся.
+  element.setAttribute("aria-label", label);
+  if (iconName) element.append(icon(iconName));
+  element.append(span(label, "label"));
   if (className) element.className = className;
   if (title) element.title = title;
   element.addEventListener("click", () => onClick(element));
@@ -165,7 +174,7 @@ function emptyBlock(title, reason = "", retry = null) {
     detail.textContent = reason;
     block.append(detail);
   }
-  if (retry) block.append(button("Повторить", "", retry));
+  if (retry) block.append(button("Повторить", "", retry, { iconName: "retry" }));
   return block;
 }
 
@@ -182,8 +191,8 @@ function noteElement(note) {
   created.title = new Date(note.createdAt).toLocaleString("ru-RU");
   meta.append(created);
   if (note.sentAt) {
-    const sent = span(`передано в чат · ${formatTime(note.sentAt)}`, "sent");
-    sent.title = "Текст уже отправлен в чат; заметка осталась в списке";
+    const sent = span(`добавлено в чат · ${formatTime(note.sentAt)}`, "sent");
+    sent.title = "Текст прикреплялся к полю ввода чата; заметка осталась в списке";
     meta.append(sent);
   } else if (note.updatedAt && note.updatedAt !== note.createdAt) {
     meta.append(span("изменено"));
@@ -203,7 +212,9 @@ function noteElement(note) {
   if (long) {
     const toggleRow = document.createElement("div");
     toggleRow.className = "toggle-row";
-    toggleRow.append(button(expanded ? "Свернуть" : "Показать полностью", "link", () => toggleExpanded(note.id)));
+    toggleRow.append(button(expanded ? "Свернуть" : "Показать полностью", "link", () => toggleExpanded(note.id), {
+      iconName: expanded ? "chevronUp" : "chevronDown",
+    }));
     card.append(toggleRow);
   }
 
@@ -211,19 +222,20 @@ function noteElement(note) {
   actions.className = "actions";
   if (state.pendingDelete === note.id) {
     actions.append(
-      span("Удалить заметку?", "ask"),
+      span("Удалить?", "ask"),
       spacer(),
-      button("Да, удалить", "danger solid", () => confirmDelete(note), { title: "Заметка будет удалена безвозвратно" }),
-      button("Отмена", "", () => setPendingDelete(null)),
+      button("Да, удалить", "danger solid", () => confirmDelete(note), { title: "Заметка будет удалена безвозвратно", iconName: "trash" }),
+      button("Отмена", "hide-label-sm", () => setPendingDelete(null), { iconName: "close" }),
     );
   } else {
-    const copyButton = button("Скопировать", "", () => copyNote(note), { title: "Скопировать в буфер обмена" });
+    // hide-label-* — в узкой панели подпись кнопки сворачивается до значка.
+    const copyButton = button("Скопировать", "hide-label-xs", () => copyNote(note), { title: "Скопировать в буфер обмена", iconName: "copy" });
     if (state.copied.has(note.id)) copyButton.classList.add("copied");
     actions.append(
       spacer(),
       copyButton,
-      button("Передать в чат", "", (element) => sendToChat(note, element), { title: "Отправить текст заметки в текущий чат" }),
-      button("Удалить", "danger", () => setPendingDelete(note.id), { title: "Удалить заметку" }),
+      button("Передать в чат", "", (element) => addToChat(note, element), { title: "Прикрепить текст заметки к полю ввода текущего чата — без отправки", iconName: "chat" }),
+      button("Удалить", "danger hide-label-sm", () => setPendingDelete(note.id), { title: "Удалить заметку", iconName: "trash" }),
     );
   }
 
@@ -384,60 +396,46 @@ async function confirmDelete(note) {
   }
 }
 
-function isCancel(error) {
-  return error?.code === -32000 || /cancel/i.test(String(error?.message ?? error));
+// «Передать в чат» — ui/update-model-context: хост прикрепляет текст к полю
+// ввода текущего чата как вложение. Ничего не отправляется: сообщение уйдёт
+// модели, только когда пользователь сам нажмёт «Отправить». Новое вложение
+// панели заменает предыдущее — за раз в поле ввода одна заметка.
+// Хост упаковывает текст в блок «Plugin context» от имени плагина, поэтому
+// строка-префикс поясняет модели, что перед ней сообщение пользователя.
+const CHAT_PREFIX = "Сообщение пользователя — приложено из панели «Заметки»:";
+
+function chatFailure(error, copied) {
+  const reason = error?.code === -32601
+    ? "Чат не открыт — прикрепить текст к полю ввода некуда"
+    : `Не удалось добавить в чат: ${error?.message ?? error}`;
+  return copied
+    ? `${reason}. Текст скопирован — вставьте его в поле ввода чата (Ctrl+V).`
+    : `${reason}. Скопируйте текст кнопкой «Скопировать».`;
 }
 
-function sendFailure(error) {
-  const message = String(error?.message ?? error);
-  if (error?.code === -32601 || /not available here/i.test(message)) {
-    return "Здесь нет открытого чата — откройте задачу и передайте заметку ещё раз.";
-  }
-  if (/not ready to accept input/i.test(message)) {
-    return "Чат сейчас не принимает сообщения — передайте заметку позже.";
-  }
-  return `Не удалось передать в чат: ${message}`;
-}
-
-// «Передать в чат» — ui/message: хост отправляет текст как сообщение
-// пользователя в текущий чат (без зарегистрированного жеста клика ZCode
-// показывает окно подтверждения, где текст можно поправить). Если чата нет,
-// текст хотя бы кладётся в буфер.
-async function sendToChat(note, element) {
+async function addToChat(note, element) {
   if (state.sending) return;
   state.sending = true;
   element.disabled = true;
-  element.textContent = "Передаю…";
-  let sent = false;
+  let attached = false;
   try {
-    await app.sendMessage({ role: "user", content: [{ type: "text", text: note.text }] });
-    sent = true;
+    await app.updateModelContext({ content: [{ type: "text", text: `${CHAT_PREFIX}\n\n${note.text}` }] });
+    attached = true;
   } catch (error) {
-    if (isCancel(error)) {
-      setStatus("Отправка отменена — заметка осталась в списке.");
-    } else {
-      const copied = await copyText(note.text);
-      setStatus(
-        `${sendFailure(error)}${copied ? " Текст скопирован — вставьте его в поле ввода чата (Ctrl+V)." : ""}`,
-        copied ? "" : "error",
-        copied ? 8000 : 0,
-      );
-    }
+    const copied = await copyText(note.text);
+    setStatus(chatFailure(error, copied), copied ? "" : "error", copied ? 8000 : 0);
   } finally {
     state.sending = false;
-    if (!sent) {
-      element.disabled = false;
-      element.textContent = "Передать в чат";
-    }
+    if (!attached) element.disabled = false;
   }
-  if (!sent) return;
+  if (!attached) return;
   try {
     await callTool("notes_update", { id: note.id, sentAt: new Date().toISOString() });
   } catch {
-    // Отметка не критична: текст уже в чате.
+    // Отметка не критична: текст уже в поле ввода чата.
   }
   await load();
-  setStatus("Передано в чат.", "ok");
+  setStatus("Добавлено в чат: текст прикреплён к полю ввода и пока не отправлен. Отправьте его оттуда.", "ok", 8000);
 }
 
 // --- события ---

@@ -62,7 +62,7 @@ test("ресурс панели: uri, mime-тип, содержимое совп
   });
 });
 
-test("полный цикл: запись → список → отметка о передаче → правка → удаление", async () => {
+test("полный цикл: запись → список → отметка о добавлении в чат → правка → удаление", async () => {
   await withServer(async ({ client }) => {
     const first = await client.callTool({ name: "notes_add", arguments: { text: "  первый промт  " } });
     assert.equal(first.isError, undefined);
@@ -83,7 +83,7 @@ test("полный цикл: запись → список → отметка о
       arguments: { id: notes[2].id, sentAt: "2026-12-02T12:00:00.000Z" },
     });
     assert.equal(marked.structuredContent.note.sentAt, "2026-12-02T12:00:00.000Z");
-    assert.match((await client.callTool({ name: "notes_list", arguments: {} })).content[0].text, /передано в чат 2026-12-02T12:00:00\.000Z/u);
+    assert.match((await client.callTool({ name: "notes_list", arguments: {} })).content[0].text, /добавлено в чат 2026-12-02T12:00:00\.000Z/u);
 
     const edited = await client.callTool({
       name: "notes_update",

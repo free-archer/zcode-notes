@@ -7,7 +7,10 @@
   Имитация хоста ZCode для проверки панели вне самого ZCode. Говорит с фреймом
   панели тем же протоколом MCP Apps: панель сама присылает ui/initialize,
   дальше инструменты уходят через tools/call (пересылаются настоящему серверу
-  по HTTP на /rpc), сообщение в чат — ui/message, контекст — ui/update-model-context.
+  по HTTP на /rpc), вложение в поле ввода чата — ui/update-model-context.
+  ui/message (отправка сообщения) тоже принимается и попадает в журнал:
+  панель не должна пользоваться им сама.
+  Ширина панели — параметр w (по умолчанию 420), тема — theme=dark.
   Фрейм изолирован как в хосте: sandbox="allow-scripts", непрозрачный источник.
 -->
 <style>
@@ -20,10 +23,15 @@
 <script>
 (async () => {
   const frame = document.getElementById("frame");
-  const theme = new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light";
+  const params = new URLSearchParams(location.search);
+  const width = Number(params.get("w"));
+  if (Number.isFinite(width) && width >= 200 && width <= 2000) frame.style.width = `${width}px`;
+  const theme = params.get("theme") === "dark" ? "dark" : "light";
   const log = { initialize: null, sent: [], context: [], notifications: [] };
   window.hostLog = log;
-  // Поведение хоста для ui/message: ok | cancel | nochat.
+  // Поведение поля ввода чата для ui/update-model-context, как в хосте:
+  // ok — вложение принято; nochat — чата нет (код и текст ошибки хоста);
+  // broken — непредвиденный отказ моста.
   window.hostMode = "ok";
 
   const send = (message) => frame.contentWindow.postMessage(message, "*");
@@ -67,14 +75,16 @@
     }
     if (message.method === "ui/message") {
       log.sent.push(message.params);
-      if (window.hostMode === "cancel") reject(message.id, -32000, "User cancelled the follow-up message");
-      else if (window.hostMode === "nochat") reject(message.id, -32601, "Follow-up messages are not available here");
-      else reply(message.id, {});
+      reply(message.id, {});
       return;
     }
     if (message.method === "ui/update-model-context") {
-      log.context.push(message.params);
-      reply(message.id, {});
+      if (window.hostMode === "nochat") reject(message.id, -32601, "No composer is listening for model context");
+      else if (window.hostMode === "broken") reject(message.id, -32603, "Plugin UI bridge is down");
+      else {
+        log.context.push(message.params);
+        reply(message.id, {});
+      }
       return;
     }
     reject(message.id, -32601, `Not supported: ${message.method}`);

@@ -97,15 +97,29 @@ export function panelHelpers(page, frame) {
     input: document.getElementById("input").value,
     saveDisabled: document.getElementById("save").disabled,
     selection: window.getSelection().toString(),
+    // Значки: имя по data-icon у статичных элементов, у всех — нарисованная геометрия.
+    headingIcon: document.querySelector("header h1 svg.icon")?.dataset.icon ?? null,
+    saveIcon: document.getElementById("save").querySelector("svg.icon")?.dataset.icon ?? null,
+    iconsDrawn: [...document.querySelectorAll("svg.icon")].every((element) => element.childElementCount > 0 && element.getBBox().width > 0 && element.getBBox().height > 0),
+    emptyIcons: [...document.querySelectorAll(".empty button svg.icon")].map((element) => element.dataset.icon),
     cards: [...document.querySelectorAll(".note")].map((card) => ({
       id: card.dataset.id,
       text: card.querySelector(".note-text").textContent,
       clamped: card.querySelector(".note-text").classList.contains("clamped"),
       meta: card.querySelector(".meta").textContent,
       buttons: [...card.querySelectorAll("button")].map((element) => element.textContent),
+      icons: [...card.querySelectorAll("button")].map((element) => element.querySelector("svg.icon")?.dataset.icon ?? null),
       disabled: [...card.querySelectorAll("button")].map((element) => element.disabled),
       copied: Boolean(card.querySelector(".copied")),
       confirming: card.classList.contains("confirming"),
+      // Подписи кнопок действий, которые видны (не свёрнуты до значка).
+      shownLabels: [...card.querySelectorAll(".actions .label")].filter((element) => element.getClientRects().length > 0).map((element) => element.textContent),
+      // Все кнопки действий на одной строке (у кнопки без подписи другая высота,
+      // поэтому сравниваются вертикальные центры).
+      oneRow: new Set([...card.querySelectorAll(".actions button")].map((element) => {
+        const { top, height } = element.getBoundingClientRect();
+        return Math.round(top + height / 2);
+      })).size === 1,
     })),
   }));
 

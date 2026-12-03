@@ -4,16 +4,16 @@
     {
       "name": "zcode-notes",
       "source": "./plugins/zcode-notes",
-      "version": "0.1.0",
-      "description": "Заметки для ZCode: черновики промтов и заметки на время, пока модель занята, — скопировать или передать в чат одним нажатием",
+      "version": "0.2.0",
+      "description": "Заметки для ZCode: черновики промтов и заметки на время, пока модель занята, — скопировать или добавить в чат без отправки одним нажатием",
       "displayName": "Заметки",
       "displayName_i18n": {
         "ru": "Заметки",
         "en": "Notes"
       },
       "description_i18n": {
-        "ru": "Панель «Заметки» в боковой панели ZCode: черновики промтов и заметки на время, пока модель занята, — скопировать в буфер или передать в чат одним нажатием",
-        "en": "Notes panel for ZCode: draft prompts and notes for while the model is busy — copy to clipboard or send to chat in one click"
+        "ru": "Панель «Заметки» в боковой панели ZCode: черновики промтов и заметки на время, пока модель занята, — скопировать в буфер или добавить в чат без отправки одним нажатием",
+        "en": "Notes panel for ZCode: draft prompts and notes for while the model is busy — copy to clipboard or attach to the chat without sending in one click"
       },
       "category": "productivity",
       "componentTypes": [

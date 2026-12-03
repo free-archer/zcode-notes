@@ -95,7 +95,7 @@ test("файл: версия, режим 0600, атомарная запись �
   assert.deepEqual(fs.readdirSync(path.dirname(file)), ["notes.json"]);
 });
 
-test("update: текст меняет updatedAt и снимает отметку о передаче", () => {
+test("update: текст меняет updatedAt и снимает отметку о добавлении в чат", () => {
   const store = tempStore();
   const note = store.add("было");
   store.update(note.id, { sentAt: "2026-12-02T10:00:00.000Z" });
@@ -194,7 +194,7 @@ test("испорченные записи пропускаются, осталь
       { id: "broken-text", text: "   ", createdAt: "2026-12-02T09:01:00.000Z" },
       { id: "broken-date", text: "текст", createdAt: "не дата" },
       { text: "без id", createdAt: "2026-12-02T09:02:00.000Z" },
-      { id: "bad-sent", text: "плохая дата передачи", createdAt: "2026-12-02T09:03:00.000Z", sentAt: "вчера" },
+      { id: "bad-sent", text: "плохая дата добавления в чат", createdAt: "2026-12-02T09:03:00.000Z", sentAt: "вчера" },
       "строка вместо объекта",
       null,
     ],

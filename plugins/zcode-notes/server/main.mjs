@@ -3,8 +3,8 @@
 //
 // Отдаёт панель «Заметки» ресурсом ui://zcode-notes/panel.html и держит
 // заметки в одном JSON-файле (store.mjs). Инструменты notes_* вызывают
-// и панель, и модель: панель — чтобы хранить и помечать переданные
-// заметки, модель — по просьбе «покажи/добавь/удали заметку».
+// и панель, и модель: панель — чтобы хранить заметки и помечать добавленные
+// в чат, модель — по просьбе «покажи/добавь/удали заметку».
 
 import fs from "node:fs";
 import path from "node:path";
@@ -80,7 +80,7 @@ function indent(text) {
 }
 
 function noteLine(index, note, fullText) {
-  const sent = note.sentAt ? `, передано в чат ${note.sentAt}` : "";
+  const sent = note.sentAt ? `, добавлено в чат ${note.sentAt}` : "";
   const body = fullText ? note.text : preview(note.text);
   return `${index + 1}. [${note.id}] ${note.createdAt}${sent}\n${indent(body)}`;
 }
@@ -99,7 +99,7 @@ function listText(notes) {
 server.registerResource(
   "zcode-notes-panel",
   PANEL_URI,
-  { title: "Заметки", description: "Панель заметок: черновики промтов, копирование и передача в чат", mimeType: MIME_HTML },
+  { title: "Заметки", description: "Панель заметок: черновики промтов, копирование и добавление в чат", mimeType: MIME_HTML },
   async (uri) => ({ contents: [{ uri: uri.href, mimeType: MIME_HTML, text: readUi("panel.html") }] }),
 );
 
@@ -109,7 +109,7 @@ server.registerTool(
   "notes_list",
   {
     title: "Список заметок",
-    description: "Заметки пользователя из панели «Заметки» (черновики промтов и мысли на потом). Возвращает id, текст, время создания и время передачи в чат; новые сверху.",
+    description: "Заметки пользователя из панели «Заметки» (черновики промтов и мысли на потом). Возвращает id, текст, время создания и время добавления в чат (sentAt — текст был прикреплён к полю ввода чата, но мог остаться не отправленным); новые сверху.",
     inputSchema: {},
     annotations: { readOnlyHint: true },
   },
@@ -123,7 +123,7 @@ server.registerTool(
   "notes_add",
   {
     title: "Добавить заметку",
-    description: "Добавляет заметку в панель «Заметки». Пользователь потом скопирует её или передаст в чат.",
+    description: "Добавляет заметку в панель «Заметки». Пользователь потом скопирует её или добавит в чат.",
     inputSchema: { text: z.string().min(1).max(MAX_TEXT_LENGTH).describe("Текст заметки или промта") },
   },
   wrap(async ({ text }) => {
@@ -136,11 +136,11 @@ server.registerTool(
   "notes_update",
   {
     title: "Изменить заметку",
-    description: "Меняет текст заметки или отметку «передано в чат». Правка текста снимает отметку о передаче.",
+    description: "Меняет текст заметки или отметку «добавлено в чат» (текст прикреплён к полю ввода чата). Правка текста снимает отметку.",
     inputSchema: {
       id: z.string().min(1).max(64).describe("id заметки из notes_list"),
       text: z.string().min(1).max(MAX_TEXT_LENGTH).optional().describe("Новый текст заметки"),
-      sentAt: z.string().datetime().nullable().optional().describe("Время передачи в чат (ISO 8601) либо null, чтобы снять отметку"),
+      sentAt: z.string().datetime().nullable().optional().describe("Время добавления текста в поле ввода чата (ISO 8601) либо null, чтобы снять отметку"),
     },
   },
   wrap(async ({ id, text, sentAt }) => {
