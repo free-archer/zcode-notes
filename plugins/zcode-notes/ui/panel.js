@@ -36,11 +36,10 @@ const state = {
   seq: 0, // отбраковывает устаревшие ответы notes_list
   saving: false,
   sending: false,
-  pendingDelete: null, // id заметки, у которой ждём подтверждения удаления
   expanded: new Set(),
   copied: new Set(),
   flash: null, // id только что записанной заметки
-  timers: { status: null, delete: null },
+  timers: { status: null },
 };
 
 // --- MCP ---
@@ -66,9 +65,6 @@ async function refresh() {
   if (seq !== state.seq) return;
   state.notes = notes ?? [];
   state.loadError = "";
-  state.pendingDelete = state.pendingDelete !== null && state.notes.some((note) => note.id === state.pendingDelete)
-    ? state.pendingDelete
-    : null;
   render();
 }
 
@@ -182,7 +178,6 @@ function noteElement(note) {
   const card = document.createElement("article");
   card.className = "note";
   card.dataset.id = note.id;
-  if (state.pendingDelete === note.id) card.classList.add("confirming");
   if (state.flash === note.id) card.classList.add("flash");
 
   const meta = document.createElement("div");
@@ -220,24 +215,15 @@ function noteElement(note) {
 
   const actions = document.createElement("div");
   actions.className = "actions";
-  if (state.pendingDelete === note.id) {
-    actions.append(
-      span("Удалить?", "ask"),
-      spacer(),
-      button("Да, удалить", "danger solid", () => confirmDelete(note), { title: "Заметка будет удалена безвозвратно", iconName: "trash" }),
-      button("Отмена", "hide-label-sm", () => setPendingDelete(null), { iconName: "close" }),
-    );
-  } else {
-    // hide-label-* — в узкой панели подпись кнопки сворачивается до значка.
-    const copyButton = button("Скопировать", "hide-label-xs", () => copyNote(note), { title: "Скопировать в буфер обмена", iconName: "copy" });
-    if (state.copied.has(note.id)) copyButton.classList.add("copied");
-    actions.append(
-      spacer(),
-      copyButton,
-      button("Передать в чат", "", (element) => addToChat(note, element), { title: "Прикрепить текст заметки к полю ввода текущего чата — без отправки", iconName: "chat" }),
-      button("Удалить", "danger hide-label-sm", () => setPendingDelete(note.id), { title: "Удалить заметку", iconName: "trash" }),
-    );
-  }
+  // hide-label-* — в узкой панели подпись кнопки сворачивается до значка.
+  const copyButton = button("Скопировать", "hide-label-xs", () => copyNote(note), { title: "Скопировать в буфер обмена", iconName: "copy" });
+  if (state.copied.has(note.id)) copyButton.classList.add("copied");
+  actions.append(
+    spacer(),
+    copyButton,
+    button("Передать в чат", "", (element) => addToChat(note, element), { title: "Прикрепить текст заметки к полю ввода текущего чата — без отправки", iconName: "chat" }),
+    button("Удалить", "danger hide-label-sm", () => deleteNote(note), { title: "Удалить заметку сразу, без подтверждения", iconName: "trash" }),
+  );
 
   card.append(actions);
   return card;
@@ -370,22 +356,8 @@ function toggleExpanded(id) {
   render();
 }
 
-// Удаление в два шага: первый клик показывает подтверждение в карточке,
-// второй — удаляет. Подтверждение гаснет через 6 секунд или по клику мимо.
-function setPendingDelete(id) {
-  clearTimeout(state.timers.delete);
-  state.pendingDelete = id;
-  render();
-  if (id !== null) {
-    state.timers.delete = setTimeout(() => {
-      if (state.pendingDelete === id) setPendingDelete(null);
-    }, 6000);
-  }
-}
-
-async function confirmDelete(note) {
-  clearTimeout(state.timers.delete);
-  state.pendingDelete = null;
+// Удаление сразу: подтверждения нет, заметка уходит из списка без вопросов.
+async function deleteNote(note) {
   try {
     await callTool("notes_delete", { id: note.id });
     await refresh();
@@ -453,18 +425,6 @@ ui.input.addEventListener("keydown", (event) => {
 });
 
 ui.save.addEventListener("click", addNote);
-
-document.addEventListener("pointerdown", (event) => {
-  if (state.pendingDelete !== null && !event.target.closest(".note.confirming")) {
-    setPendingDelete(null);
-  }
-});
-
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && state.pendingDelete !== null) {
-    setPendingDelete(null);
-  }
-});
 
 // Заметки общие для всех чатов: при возврате в панель перечитываем список.
 window.addEventListener("focus", () => {

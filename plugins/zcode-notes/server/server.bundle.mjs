@@ -36839,7 +36839,7 @@ function createStore(file2 = storePath()) {
 }
 
 // main.mjs
-var VERSION = true ? "0.2.0" : "dev";
+var VERSION = true ? "0.2.1" : "dev";
 var PANEL_URI = "ui://zcode-notes/panel.html";
 var MIME_HTML = "text/html;profile=mcp-app";
 var LIST_TEXT_BUDGET = 6e4;
